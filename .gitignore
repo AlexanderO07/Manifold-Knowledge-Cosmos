@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Data (large generated files — rebuild with the pipeline)
+data/
+
+# Personal notes
+todo
+startup.txt
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE / Editor
+.vscode/
+.idea/
+
+# Checkpoints
+*.checkpoint.json

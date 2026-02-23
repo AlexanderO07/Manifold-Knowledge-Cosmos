@@ -1,0 +1,1830 @@
+<!doctype html>
+<html lang="en">  
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="public/cosmosicon.ico" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Context Engine</title>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&family=Syne:wght@400;600;700;800&display=swap");
+
+      :root {
+        --bg-deep: #030306;
+        --bg-surface: rgba(10, 10, 20, 0.85);
+        --text-primary: #e8e8f0;
+        --text-muted: rgba(255, 255, 255, 0.4);
+        --accent: #6366f1;
+        --accent-glow: rgba(99, 102, 241, 0.3);
+        --success: #10b981;
+        --warning: #f59e0b;
+      }
+
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: "JetBrains Mono", monospace;
+        background: var(--bg-deep);
+        color: var(--text-primary);
+        overflow: hidden;
+        cursor: crosshair;
+      }
+
+      #canvas-container {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+      }
+
+      #header {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        padding: 20px 30px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        z-index: 100;
+        pointer-events: none;
+      }
+      #header > * {
+        pointer-events: auto;
+      }
+
+      .logo h1 {
+        font-family: "Syne", sans-serif;
+        font-weight: 800;
+        font-size: 1.5rem;
+        letter-spacing: -0.03em;
+        background: linear-gradient(135deg, #fff 0%, #666 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+      }
+      .logo .subtitle {
+        font-size: 0.65rem;
+        color: var(--text-muted);
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+      }
+
+      #stats {
+        font-size: 0.7rem;
+        color: var(--text-muted);
+        text-align: right;
+      }
+      #stats .stat-value {
+        color: var(--text-primary);
+        font-weight: 500;
+      }
+
+      /* ═══ CONTEXT PANEL ═══ */
+      #context-engine {
+        position: fixed;
+        top: 80px;
+        right: 20px;
+        width: 380px;
+        background: var(--bg-surface);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 12px;
+        -webkit-backdrop-filter: blur(20px);
+        backdrop-filter: blur(20px);
+        z-index: 100;
+        overflow: hidden;
+        transition:
+          opacity 0.3s ease,
+          transform 0.3s ease;
+      }
+
+      #context-engine.minimized {
+        opacity: 0;
+        transform: translateX(20px);
+        pointer-events: none;
+      }
+
+      .panel-header {
+        padding: 16px 20px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .panel-title-group {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .panel-header h2 {
+        font-family: "Syne", sans-serif;
+        font-size: 0.9rem;
+        font-weight: 700;
+        margin: 0;
+      }
+      .panel-header .badge {
+        font-size: 0.6rem;
+        padding: 3px 8px;
+        background: var(--accent);
+        border-radius: 20px;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+      }
+
+      #minimize-btn {
+        background: transparent;
+        border: none;
+        color: var(--text-muted);
+        cursor: pointer;
+        padding: 4px;
+        border-radius: 4px;
+      }
+      #minimize-btn:hover {
+        color: #fff;
+        background: rgba(255, 255, 255, 0.1);
+      }
+
+      /* FIXED SCROLLING */
+      .panel-content {
+        padding: 20px;
+        max-height: 70vh;
+        overflow-y: auto;
+      }
+      .panel-content::-webkit-scrollbar {
+        width: 4px;
+      }
+      .panel-content::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 2px;
+      }
+
+      .search-container {
+        position: relative;
+        margin-bottom: 16px;
+      }
+
+      #concept-input {
+        width: 100%;
+        padding: 14px 16px;
+        padding-right: 50px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 8px;
+        color: var(--text-primary);
+        font-family: inherit;
+        font-size: 0.9rem;
+        outline: none;
+        transition: all 0.2s ease;
+      }
+      #concept-input:focus {
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-glow);
+      }
+      #concept-input::placeholder {
+        color: var(--text-muted);
+      }
+
+      .search-btn {
+        position: absolute;
+        right: 6px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 36px;
+        height: 36px;
+        background: var(--accent);
+        border: none;
+        border-radius: 6px;
+        color: white;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .search-btn:hover {
+        background: #4f46e5;
+      }
+      .search-btn svg {
+        width: 18px;
+        height: 18px;
+      }
+
+      #live-preview {
+        padding: 12px 14px;
+        background: rgba(255, 255, 255, 0.02);
+        border-radius: 8px;
+        margin-bottom: 16px;
+        min-height: 60px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+      }
+      #live-preview.active {
+        opacity: 1;
+      }
+
+      .preview-indicator {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--accent);
+        animation: pulse 1.5s ease infinite;
+      }
+      @keyframes pulse {
+        0%,
+        100% {
+          opacity: 0.4;
+          transform: scale(1);
+        }
+        50% {
+          opacity: 1;
+          transform: scale(1.2);
+        }
+      }
+
+      .preview-text {
+        flex: 1;
+      }
+      .preview-text .nearest-title {
+        font-size: 0.8rem;
+        margin-bottom: 2px;
+      }
+      .preview-text .similarity {
+        font-size: 0.7rem;
+        color: var(--text-muted);
+      }
+
+      .similarity-bar {
+        width: 60px;
+        height: 4px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      .similarity-fill {
+        height: 100%;
+        background: var(--accent);
+        transition: width 0.3s ease;
+        width: 0;
+      }
+
+      #results {
+        max-height: 250px;
+        overflow-y: auto;
+      }
+      #results::-webkit-scrollbar {
+        width: 4px;
+      }
+      #results::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 2px;
+      }
+
+      .result-item {
+        padding: 12px;
+        background: rgba(255, 255, 255, 0.02);
+        border-radius: 8px;
+        margin-bottom: 8px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        border: 1px solid transparent;
+      }
+      .result-item:hover {
+        background: rgba(255, 255, 255, 0.05);
+        border-color: rgba(255, 255, 255, 0.1);
+      }
+      .result-item .title {
+        font-size: 0.8rem;
+        font-weight: 500;
+        margin-bottom: 4px;
+      }
+      .result-item .meta {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.65rem;
+        color: var(--text-muted);
+      }
+      .result-item .similarity-score {
+        color: var(--success);
+        font-weight: 500;
+      }
+
+      #path-finder {
+        margin-top: 20px;
+        padding-top: 20px;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      .path-header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .path-header h3 {
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: var(--text-muted);
+      }
+
+      .path-inputs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .path-inputs input {
+        flex: 1;
+        padding: 10px 12px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 6px;
+        color: var(--text-primary);
+        font-family: inherit;
+        font-size: 0.75rem;
+        outline: none;
+      }
+      .path-inputs input:focus {
+        border-color: var(--accent);
+      }
+
+      #find-path-btn {
+        width: 100%;
+        padding: 10px 16px;
+        background: linear-gradient(135deg, var(--accent), #8b5cf6);
+        border: none;
+        border-radius: 6px;
+        color: white;
+        font-family: inherit;
+        font-size: 0.75rem;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      #find-path-btn:hover {
+        box-shadow: 0 4px 12px var(--accent-glow);
+      }
+
+      #path-display {
+        display: none;
+        margin-top: 16px;
+      }
+      #path-display.active {
+        display: block;
+      }
+
+      .path-node {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 0;
+        cursor: pointer;
+      }
+      .path-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: var(--accent);
+        flex-shrink: 0;
+      }
+      .path-node:first-child .path-dot {
+        background: var(--success);
+      }
+      .path-node:last-child .path-dot {
+        background: var(--warning);
+      }
+      .path-node-title {
+        font-size: 0.8rem;
+      }
+
+      .path-connector {
+        width: 2px;
+        height: 16px;
+        background: rgba(99, 102, 241, 0.3);
+        margin-left: 4px;
+      }
+      .path-similarity {
+        font-size: 0.6rem;
+        color: var(--text-muted);
+        margin-left: 20px;
+        margin-bottom: 4px;
+      }
+
+      #tooltip {
+        position: fixed;
+        background: var(--bg-surface);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 14px 18px;
+        border-radius: 8px;
+        pointer-events: none;
+        opacity: 0;
+        z-index: 200;
+        max-width: 280px;
+        -webkit-backdrop-filter: blur(20px);
+        backdrop-filter: blur(20px);
+      }
+      #tooltip.visible {
+        opacity: 1;
+      }
+      #tooltip .title {
+        font-family: "Syne", sans-serif;
+        font-weight: 700;
+        font-size: 0.95rem;
+        margin-bottom: 6px;
+      }
+      #tooltip .summary {
+        font-size: 0.7rem;
+        color: var(--text-muted);
+        line-height: 1.5;
+        margin-bottom: 8px;
+      }
+      #tooltip .cluster-tag {
+        display: inline-block;
+        font-size: 0.6rem;
+        padding: 3px 8px;
+        background: rgba(255, 255, 255, 0.1);
+        border-radius: 4px;
+      }
+
+      #legend {
+        position: fixed;
+        bottom: 20px;
+        left: 20px;
+        z-index: 100;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        max-width: 400px;
+      }
+      .legend-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.6rem;
+        color: var(--text-muted);
+        padding: 5px 8px;
+        background: var(--bg-surface);
+        border-radius: 4px;
+        -webkit-backdrop-filter: blur(10px);
+        backdrop-filter: blur(10px);
+      }
+      .legend-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+      }
+
+      #loading {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100vw;
+        height: 100vh;
+        background: var(--bg-deep);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        z-index: 1000;
+      }
+      #loading.hidden {
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.5s;
+      }
+      .loader {
+        width: 50px;
+        height: 50px;
+        border: 2px solid rgba(255, 255, 255, 0.1);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      #loading p {
+        margin-top: 16px;
+        font-size: 0.8rem;
+        color: var(--text-muted);
+      }
+
+      #controls {
+        position: fixed;
+        bottom: 20px;
+        right: 20px;
+        font-size: 0.6rem;
+        color: var(--text-muted);
+        text-align: right;
+        z-index: 100;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+      }
+
+      .control-btn {
+        background: rgba(255, 255, 255, 0.1);
+        border: none;
+        color: #fff;
+        padding: 5px 10px;
+        border-radius: 4px;
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 0.7rem;
+      }
+      .control-btn:hover {
+        background: rgba(255, 255, 255, 0.2);
+      }
+
+      #restore-panel {
+        position: fixed;
+        top: 80px;
+        right: 20px;
+        z-index: 90;
+        background: var(--accent);
+        color: white;
+        border: none;
+        padding: 8px 12px;
+        border-radius: 20px;
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 0.7rem;
+        font-weight: 600;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.3s ease;
+      }
+      #restore-panel.visible {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      /* ═══ WEIGHT LINES BUTTON — now a .control-btn ═══ */
+      #weight-lines-panel.active {
+        background: var(--success);
+        color: white;
+        font-weight: bold;
+        text-emphasis: var(--success);
+      }
+
+      /* ═══ WEIGHT LINES HINT TOAST ═══ */
+      #weight-hint {
+        position: fixed;
+        bottom: 60px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: var(--bg-surface);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 10px 20px;
+        border-radius: 8px;
+        font-size: 0.75rem;
+        color: var(--text-primary);
+        z-index: 150;
+        pointer-events: none;
+        opacity: 0;
+        transition: opacity 0.35s ease;
+        -webkit-backdrop-filter: blur(10px);
+        backdrop-filter: blur(10px);
+      }
+      #weight-hint.visible {
+        opacity: 1;
+      }
+
+      .delete-btn {
+        font-size: 0.6rem;
+        color: #ef4444;
+        cursor: pointer;
+        margin-left: 6px;
+        opacity: 0.6;
+        transition: opacity 0.2s;
+      }
+      .delete-btn:hover {
+        opacity: 1;
+      }
+      #embed-btn:active svg {
+        width: 11px;
+        height: 11px;
+      }     
+    </style>
+  </head>
+  <body>
+    <div id="loading">
+      <div class="loader"></div>
+      <p>Loading knowledge cosmos...</p>
+    </div>
+    <div id="canvas-container"></div>
+
+    <header id="header">
+      <div class="logo">
+        <h1>Knowledge Cosmos</h1>
+        <span class="subtitle">Semantic Space Explorer</span>
+      </div>
+      <div id="stats">
+        <div><span class="stat-value" id="node-count">0</span> nodes</div>
+        <div><span class="stat-value" id="cluster-count">0</span> clusters</div>
+      </div>
+    </header>
+
+    <button id="restore-panel">Open Engine</button>
+
+    <aside id="context-engine">
+      <div class="panel-header">
+        <div class="panel-title-group">
+          <h2>Context Engine</h2>
+          <span class="badge">Live</span>
+        </div>
+        <button id="minimize-btn" title="Close Panel">✕</button>
+      </div>
+      <div class="panel-content">
+        <div class="search-container">
+          <input
+            type="text"
+            id="concept-input"
+            placeholder="Enter any concept (e.g., Batman)"
+          />
+          <button
+            class="search-btn"
+            id="embed-btn"
+            title="Search concept"
+            aria-label="Search concept"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="8" />
+              <path d="M21 21l-4.35-4.35" />
+            </svg>
+          </button>
+        </div>
+        <div id="live-preview">
+          <div class="preview-indicator"></div>
+          <div class="preview-text">
+            <div class="nearest-title">Nearest: -</div>
+            <div class="similarity">Similarity: -</div>
+          </div>
+          <div class="similarity-bar"><div class="similarity-fill"></div></div>
+        </div>
+        <div id="results"></div>
+        <div id="path-finder">
+          <div class="path-header">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+            >
+              <path d="M12 2L2 7l10 5 10-5-10-5z" />
+              <path d="M2 17l10 5 10-5M2 12l10 5 10-5" />
+            </svg>
+            <h3>Path Finder</h3>
+          </div>
+          <div class="path-inputs">
+            <input
+              type="text"
+              id="path-from"
+              placeholder="From (e.g., Batman)"
+            />
+            <input type="text" id="path-to" placeholder="To (e.g., AI)" />
+          </div>
+          <button id="find-path-btn">Find Semantic Path</button>
+          <div id="path-display"><div id="path-chain"></div></div>
+        </div>
+      </div>
+    </aside>
+
+    <div id="weight-hint">Click a node to see its local web. Numbers are [Similarity | Distance].</div>
+
+    <div id="tooltip">
+      <div class="title"></div>
+      <div class="summary"></div>
+      <div class="cluster-tag" id="cluster-tag"></div>
+    </div>
+    <div id="legend"></div>
+    <div id="controls">
+      <button id="weight-lines-panel" class="control-btn">View Weights</button>
+      <button id="reset-cam" class="control-btn">Reset View</button>
+      <span>Left drag to rotate · Scroll to zoom · Click to focus</span>
+    </div>
+
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+      }
+    </script>
+
+    <script type="module">
+      import * as THREE from "three";
+      import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+      let highlightSprite;
+
+      // CONFIG
+      const API_BASE = "http://localhost:5000/api";
+      const USE_API = true;
+      const WEIGHT_LINE_NEIGHBOR_COUNT = 20; // lines per clicked node
+      const WEIGHT_LINE_MAX_VISIBLE = 150;   // max lines on screen at once
+
+      // Sample data fallback
+      const SAMPLE_DATA = [
+        {
+          id: 0,
+          title: "Sample Node",
+          summary: "...",
+          x: 0,
+          y: 0,
+          z: 0,
+          cluster: 4,
+        },
+      ];
+
+      const CLUSTER_COLORS = [
+        0x5dade2, 0xaf7ac5, 0x48c9b0, 0xf5b041, 0xec7063, 0xff69b4, 0xff9f43,
+        0xf7dc6f, 0xf0b27a, 0x58d68d, 0xe74c3c, 0x95a5a6,
+      ].map((c) => new THREE.Color(c));
+
+      const DYNAMIC_COLOR = new THREE.Color(0x00ff88);
+      const PATH_COLOR = new THREE.Color(0xffff00);
+
+      // STATE
+      let galaxyData = [],
+        scene,
+        camera,
+        renderer,
+        controls;
+      let points,
+        pointsGeometry,
+        pathLines = [],
+        hoveredIndex = -1,
+        debounceTimer;
+      const defaultCamPos = new THREE.Vector3(400, 300, 400);
+
+      // ═══ WEIGHT LINES STATE ═══
+      let weightLinesMode = false;        // is the mode toggled on?
+      let weightLinesGroup = null;        // THREE.Group for line meshes
+      let weightLabelsGroup = null;       // THREE.Group for label sprites
+      let weightFocusedNode =   -1;         // index of node user clicked in weight mode
+      let nearestNeighborMap = [];        // precomputed nearest neighbor per node
+
+      // LOAD DATA
+      async function loadData() {
+        try {
+          const res = await fetch(
+            USE_API ? `${API_BASE}/galaxy` : "galaxy.json",
+          );
+          if (res.ok) galaxyData = await res.json();
+          else throw new Error();
+        } catch {
+          console.log("Falling back to sample data");
+          galaxyData = SAMPLE_DATA;
+        }
+
+        document.getElementById("node-count").textContent =
+          galaxyData.length.toLocaleString();
+        document.getElementById("cluster-count").textContent = new Set(
+          galaxyData.map((d) => d.cluster),
+        ).size;
+      }
+
+      // SCENE
+      function initScene() {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x030306);
+        scene.fog = new THREE.FogExp2(0x030306, 0.001);
+
+        let cx = 0,
+          cy = 0,
+          cz = 0;
+        if (galaxyData.length > 0) {
+          galaxyData.forEach((p) => {
+            cx += p.x;
+            cy += p.y;
+            cz += p.z;
+          });
+          cx /= galaxyData.length;
+          cy /= galaxyData.length;
+          cz /= galaxyData.length;
+        }
+
+        camera = new THREE.PerspectiveCamera(
+          60,
+          innerWidth / innerHeight,
+          1,
+          5000,
+        );
+        camera.position.copy(defaultCamPos).add(new THREE.Vector3(cx, cy, cz));
+
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(innerWidth, innerHeight);
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        document
+          .getElementById("canvas-container")
+          .appendChild(renderer.domElement);
+
+        controls = new OrbitControls(camera, renderer.domElement);
+        controls.target.set(cx, cy, cz);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.update();
+
+        createPoints();
+        createDust(cx, cy, cz);
+        createHighlightSprite();
+        createLegend();
+        precomputeNearestNeighbors();
+
+        addEventListener("resize", () => {
+          camera.aspect = innerWidth / innerHeight;
+          camera.updateProjectionMatrix();
+          renderer.setSize(innerWidth, innerHeight);
+        });
+        addEventListener("mousemove", onMouseMove);
+
+        // FIXED: Click vs Drag Logic
+        let isDragging = false;
+        let mouseDownPos = { x: 0, y: 0 };
+
+        renderer.domElement.addEventListener("mousedown", (e) => {
+          isDragging = false;
+          mouseDownPos = { x: e.clientX, y: e.clientY };
+        });
+
+        renderer.domElement.addEventListener("mousemove", (e) => {
+          if (
+            Math.abs(e.clientX - mouseDownPos.x) > 2 ||
+            Math.abs(e.clientY - mouseDownPos.y) > 2
+          ) {
+            isDragging = true;
+          }
+          onMouseMove(e);
+        });
+
+        renderer.domElement.addEventListener("mouseup", (e) => {
+          if (!isDragging) {
+            onClick();
+          }
+        });
+
+        // Reset Button Logic
+        document.getElementById("reset-cam").addEventListener("click", () => {
+          const target = new THREE.Vector3(cx, cy, cz);
+          const endPos = defaultCamPos.clone().add(target);
+
+          const startPos = camera.position.clone();
+          const startTarget = controls.target.clone();
+          let t = 0;
+          (function anim() {
+            t += 0.03;
+            if (t >= 1) {
+              camera.position.copy(endPos);
+              controls.target.copy(target);
+              return;
+            }
+            const ease =
+              t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+            camera.position.lerpVectors(startPos, endPos, ease);
+            controls.target.lerpVectors(startTarget, target, ease);
+            requestAnimationFrame(anim);
+          })();
+        });
+      }
+
+      function createPoints() {
+        const pos = new Float32Array(galaxyData.length * 3);
+        const col = new Float32Array(galaxyData.length * 3);
+        const siz = new Float32Array(galaxyData.length);
+
+        galaxyData.forEach((n, i) => {
+          pos[i * 3] = n.x;
+          pos[i * 3 + 1] = n.y;
+          pos[i * 3 + 2] = n.z;
+          const c = n.is_dynamic
+            ? DYNAMIC_COLOR
+            : CLUSTER_COLORS[n.cluster % CLUSTER_COLORS.length] ||
+              CLUSTER_COLORS[0];
+          col[i * 3] = c.r;
+          col[i * 3 + 1] = c.g;
+          col[i * 3 + 2] = c.b;
+          siz[i] = n.is_dynamic ? 18 : 12;
+        });
+
+        pointsGeometry = new THREE.BufferGeometry();
+        pointsGeometry.setAttribute(
+          "position",
+          new THREE.BufferAttribute(pos, 3),
+        );
+        pointsGeometry.setAttribute(
+          "color",
+          new THREE.BufferAttribute(col, 3),
+        );
+        pointsGeometry.setAttribute(
+          "size",
+          new THREE.BufferAttribute(siz, 1),
+        );
+
+        const mat = new THREE.ShaderMaterial({
+          vertexShader: `
+                    attribute float size;
+                    varying vec3 vColor;
+                    void main() {
+                        vColor = color;
+                        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+                        gl_PointSize = size * (300.0 / -mv.z);
+                        gl_Position = projectionMatrix * mv;
+                    }
+                `,
+          fragmentShader: `
+                    varying vec3 vColor;
+                    void main() {
+                        float d = length(gl_PointCoord - 0.5);
+                        if (d > 0.5) discard;
+                        float a = 1.0 - smoothstep(0.0, 0.5, d);
+                        gl_FragColor = vec4(vColor + vColor * exp(-d * 4.0) * 0.5, a);
+                    }
+                `,
+          vertexColors: true,
+          transparent: true,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        });
+
+        points = new THREE.Points(pointsGeometry, mat);
+        scene.add(points);
+      }
+
+      function createDust(cx, cy, cz) {
+        const pos = new Float32Array(800 * 3);
+        for (let i = 0; i < 800; i++) {
+          pos[i * 3] = cx + (Math.random() - 0.5) * 1200;
+          pos[i * 3 + 1] = cy + (Math.random() - 0.5) * 600;
+          pos[i * 3 + 2] = cz + (Math.random() - 0.5) * 1200;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        const mat = new THREE.PointsMaterial({
+          size: 1.5,
+          color: 0x333344,
+          transparent: true,
+          opacity: 0.4,
+          blending: THREE.AdditiveBlending,
+        });
+        scene.add(new THREE.Points(geo, mat));
+      }
+
+      // ADDED: Highlight Sprite Function
+      function createHighlightSprite() {
+        const canvas = document.createElement("canvas");
+        canvas.width = 64;
+        canvas.height = 64;
+        const ctx = canvas.getContext("2d");
+
+        ctx.beginPath();
+        ctx.arc(32, 32, 20, 0, Math.PI * 2);
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(32, 32, 10, 0, Math.PI * 2);
+        ctx.fillStyle = "#ffffff";
+        ctx.fill();
+
+        const texture = new THREE.CanvasTexture(canvas);
+        const material = new THREE.SpriteMaterial({
+          map: texture,
+          transparent: true,
+          opacity: 0.8,
+          color: 0xffffff,
+          blending: THREE.AdditiveBlending,
+          depthTest: false,
+        });
+
+        highlightSprite = new THREE.Sprite(material);
+        highlightSprite.scale.set(20, 20, 1);
+        highlightSprite.visible = false;
+        scene.add(highlightSprite);
+      }
+
+      function createLegend() {
+        const legend = document.getElementById("legend");
+        const clusters = [...new Set(galaxyData.map((d) => d.cluster))]
+          .sort((a, b) => a - b)
+          .slice(0, 6);
+        clusters.forEach((c) => {
+          const col = CLUSTER_COLORS[c % CLUSTER_COLORS.length];
+          const el = document.createElement("div");
+          el.className = "legend-item";
+          el.innerHTML = `<div class="legend-dot" style="background:#${col.getHexString()}"></div>Cluster ${c}`;
+          legend.appendChild(el);
+        });
+      }
+
+      // ═══════════════════════════════════════════════════════════════
+      // WEIGHT LINES SYSTEM (B + E: click-to-reveal + zoom-aware)
+      // ═══════════════════════════════════════════════════════════════
+
+      function precomputeNearestNeighbors() {
+        console.log("⚡ Precomputing nearest neighbors...");
+        nearestNeighborMap = new Array(galaxyData.length);
+
+        for (let i = 0; i < galaxyData.length; i++) {
+          let bestDist = Infinity;
+          let bestIdx = -1;
+          const ax = galaxyData[i].x,
+            ay = galaxyData[i].y,
+            az = galaxyData[i].z;
+
+          for (let j = 0; j < galaxyData.length; j++) {
+            if (i === j) continue;
+            const dx = ax - galaxyData[j].x;
+            const dy = ay - galaxyData[j].y;
+            const dz = az - galaxyData[j].z;
+            const dist = dx * dx + dy * dy + dz * dz;
+            if (dist < bestDist) {
+              bestDist = dist;
+              bestIdx = j;
+            }
+          }
+
+          nearestNeighborMap[i] = {
+            neighborIdx: bestIdx,
+            distance: Math.sqrt(bestDist),
+          };
+        }
+        console.log(
+          `✅ Nearest neighbors computed for ${galaxyData.length} nodes`,
+        );
+      }
+
+      function computeSimilarity(nodeA, nodeB) {
+        const dx = nodeA.x - nodeB.x;
+        const dy = nodeA.y - nodeB.y;
+        const dz = nodeA.z - nodeB.z;
+        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        let sim = Math.exp(-dist / 80);
+        if (nodeA.cluster === nodeB.cluster && nodeA.cluster !== 99) {
+          sim = Math.min(1.0, sim + 0.1);
+        }
+        return parseFloat(sim.toFixed(3));
+      }
+
+      /** Find the K nearest neighbors for a given node index */
+      function findKNearest(nodeIdx, k) {
+        const ax = galaxyData[nodeIdx].x;
+        const ay = galaxyData[nodeIdx].y;
+        const az = galaxyData[nodeIdx].z;
+
+        // Build a small sorted list
+        const scored = [];
+        for (let j = 0; j < galaxyData.length; j++) {
+          if (j === nodeIdx) continue;
+          const dx = ax - galaxyData[j].x;
+          const dy = ay - galaxyData[j].y;
+          const dz = az - galaxyData[j].z;
+          const distSq = dx * dx + dy * dy + dz * dz;
+          scored.push({ idx: j, distSq });
+        }
+
+        // Partial sort: only need top K
+        scored.sort((a, b) => a.distSq - b.distSq);
+        return scored.slice(0, k).map((s) => ({
+          idx: s.idx,
+          distance: Math.sqrt(s.distSq),
+        }));
+      }
+
+      function createWeightLabelSprite(text, position) {
+        const canvas = document.createElement("canvas");
+        canvas.width = 256;
+        canvas.height = 64;
+        const ctx = canvas.getContext("2d");
+
+        ctx.clearRect(0, 0, 256, 64);
+
+        // Background pill
+        ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+        const pillWidth = Math.min(220, text.length * 11 + 20);
+        const pillX = (256 - pillWidth) / 2;
+        ctx.beginPath();
+        ctx.roundRect(pillX, 12, pillWidth, 40, 8);
+        ctx.fill();
+
+        // Text
+        ctx.font = "bold 18px JetBrains Mono, monospace";
+        ctx.fillStyle = "rgba(200, 200, 220, 0.9)";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, 128, 32);
+
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.needsUpdate = true;
+
+        const material = new THREE.SpriteMaterial({
+          map: texture,
+          transparent: true,
+          opacity: 0.7,
+          depthTest: false,
+          sizeAttenuation: true,
+        });
+
+        const sprite = new THREE.Sprite(material);
+        sprite.position.copy(position);
+        sprite.scale.set(18, 4.5, 1);
+        sprite.scale.multiplyScalar(1 + text.length * 0.02); // Scale based on text length
+
+        return sprite;
+      }
+
+      function toggleWeightLinesMode() {
+        weightLinesMode = !weightLinesMode;
+        const btn = document.getElementById("weight-lines-panel");
+        const hint = document.getElementById("weight-hint");
+
+        if (weightLinesMode) {
+          btn.classList.add("active");
+          hint.classList.add("visible");
+          // Auto-hide after 5 seconds
+          setTimeout(() => hint.classList.remove("visible"), 5000);
+        } else {
+          btn.classList.remove("active");
+          hint.classList.remove("visible");
+          clearWeightLines();
+          weightFocusedNode = -1;
+        }
+      }
+
+      /** Draw weight lines for a single node + its K nearest neighbors */
+      function showWeightLinesForNode(nodeIdx) {
+        clearWeightLines();
+        weightFocusedNode = nodeIdx;
+
+        weightLinesGroup = new THREE.Group();
+        weightLinesGroup.name = "weightLines";
+        weightLabelsGroup = new THREE.Group();
+        weightLabelsGroup.name = "weightLabels";
+
+        const neighbors = findKNearest(nodeIdx, WEIGHT_LINE_NEIGHBOR_COUNT);
+        const sourceNode = galaxyData[nodeIdx];
+
+        // Draw line from source to each neighbor
+        for (const nn of neighbors) {
+          const targetNode = galaxyData[nn.idx];
+
+          const startV = new THREE.Vector3(sourceNode.x, sourceNode.y, sourceNode.z);
+          const endV = new THREE.Vector3(targetNode.x, targetNode.y, targetNode.z);
+          const midV = new THREE.Vector3()
+            .addVectors(startV, endV)
+            .multiplyScalar(0.5); // Midpoint for curve control, if too large it can cause weird looping lines, so we keep it close to the straight line
+
+          // Slight curve for visual clarity 
+          midV.y += nn.distance * 0.05;
+
+          const curve = new THREE.QuadraticBezierCurve3(startV, midV, endV);
+          const curvePoints = curve.getPoints(16);
+
+          const lineGeo = new THREE.BufferGeometry().setFromPoints(curvePoints);
+          const lineMat = new THREE.ShaderMaterial({
+            uniforms: {
+              time: { value: 0 },
+              color: { value: new THREE.Color(0xaaaacc) },
+              opacity: { value: 0.95 },
+            },
+            vertexShader: `
+              varying float vUv;
+              void main() {
+                vUv = position.x; 
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              }
+            `,
+            fragmentShader: `
+              uniform float time;
+              uniform vec3 color;
+              uniform float opacity;
+              varying float vUv;
+              void main() {
+                float pulse = sin(vUv * 0.1 - time * 3.0) * 0.5 + 0.5;
+                float intensity = pow(pulse, 2.2) * 0.3 + 0.7;
+                gl_FragColor = vec4(color * intensity, opacity * intensity);
+              }
+            `,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          const line = new THREE.Line(lineGeo, lineMat);
+          weightLinesGroup.add(line);
+
+          // Label
+          const similarity = computeSimilarity(sourceNode, targetNode);
+          const dist = nn.distance.toFixed(1);
+          const labelText = `${similarity} | ${dist}`;
+          const label = createWeightLabelSprite(labelText, midV);
+          weightLabelsGroup.add(label);
+        }
+
+        // Also draw neighbor-to-neighbor lines (their own nearest within the group)
+        // This creates a local "web" effect
+        const neighborSet = new Set(neighbors.map((n) => n.idx));
+        neighborSet.add(nodeIdx);
+
+        for (const nn of neighbors) {
+          const nnData = nearestNeighborMap[nn.idx];
+          if (!nnData || !neighborSet.has(nnData.neighborIdx)) continue;
+          // Only draw if the neighbor's nearest is also in our local set
+          const nodeA = galaxyData[nn.idx];
+          const nodeB = galaxyData[nnData.neighborIdx];
+
+          const startV = new THREE.Vector3(nodeA.x, nodeA.y, nodeA.z);
+          const endV = new THREE.Vector3(nodeB.x, nodeB.y, nodeB.z);
+          const midV = new THREE.Vector3()
+            .addVectors(startV, endV)
+            .multiplyScalar(0.5); //Keep at .5
+          midV.y += nnData.distance * 0.05;
+
+          const curve = new THREE.QuadraticBezierCurve3(startV, midV, endV);
+          const curvePoints = curve.getPoints(16);
+
+          const lineGeo = new THREE.BufferGeometry().setFromPoints(curvePoints);
+          const lineMat = new THREE.ShaderMaterial({
+            uniforms: {
+              time: { value: 0 },
+              color: { value: new THREE.Color(0x8888aa) },
+              opacity: { value: 0.5 },
+            },
+            vertexShader: `
+              varying float vUv;
+              void main() {
+                vUv = position.x;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+              }
+            `,
+            fragmentShader: `
+              uniform float time;
+              uniform vec3 color;
+              uniform float opacity;
+              varying float vUv;
+              void main() {
+                float pulse = sin(vUv * 0.1 - time * 3.0) * 0.5 + 0.5;
+                float intensity = pow(pulse, 2.0) * 0.4 + 0.6;
+                gl_FragColor = vec4(color * intensity, opacity * intensity);
+              }
+            `,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          const line = new THREE.Line(lineGeo, lineMat);
+          weightLinesGroup.add(line);
+
+          const similarity = computeSimilarity(nodeA, nodeB);
+          const dist = nnData.distance.toFixed(1);
+          const label = createWeightLabelSprite(`${similarity} | ${dist}`, midV);
+          label.material.opacity = 0.4;
+          weightLabelsGroup.add(label);
+        }
+
+        scene.add(weightLinesGroup);
+        scene.add(weightLabelsGroup);
+
+        console.log(
+          `⚡ Weight lines: ${weightLinesGroup.children.length} lines for "${sourceNode.title}"`,
+        );
+      }
+
+      function clearWeightLines() {
+        if (weightLinesGroup) {
+          scene.remove(weightLinesGroup);
+          weightLinesGroup.traverse((child) => {
+            if (child.geometry) child.geometry.dispose();
+            if (child.material) {
+              if (child.material.uniforms && child.material.uniforms.map) {
+                child.material.uniforms.map.value.dispose();
+              }
+              child.material.dispose();
+            }
+          });
+          weightLinesGroup = null;
+        }
+        if (weightLabelsGroup) {
+          scene.remove(weightLabelsGroup);
+          weightLabelsGroup.traverse((child) => {
+            if (child.material) {
+              if (child.material.map) child.material.map.dispose();
+              child.material.dispose();
+            }
+          });
+          weightLabelsGroup = null;
+        }
+      }
+
+      function updateWeightLinesPulse(time) {
+        if (!weightLinesGroup) return;
+
+        weightLinesGroup.children.forEach((line) => {
+          if (line.material && line.material.uniforms) {
+            line.material.uniforms.time.value = time;
+          }
+        });
+
+        // Labels pulse subtly too
+        if (weightLabelsGroup) {
+          const pulseVal = (Math.sin(time * 2.0) + 1.0) * 0.5; // 0..1
+          const labelOpacity = 0.4 + pulseVal * 0.6;
+          weightLabelsGroup.children.forEach((sprite) => {
+            if (sprite.material) {
+              sprite.material.opacity = labelOpacity;
+            }
+          });
+        }
+      }
+
+      // INTERACTIONS
+      const raycaster = new THREE.Raycaster();
+      raycaster.params.Points.threshold = 3;
+      const mouse = new THREE.Vector2();
+
+      function onMouseMove(e) {
+        mouse.x = (e.clientX / innerWidth) * 2 - 1;
+        mouse.y = -(e.clientY / innerHeight) * 2 + 1;
+
+        raycaster.setFromCamera(mouse, camera);
+        const hits = raycaster.intersectObject(points);
+        const tip = document.getElementById("tooltip");
+
+        if (hits.length) {
+          const idx = hits[0].index;
+
+          if (idx !== hoveredIndex) {
+            hoveredIndex = idx;
+            const n = galaxyData[idx];
+            tip.querySelector(".title").textContent = n.title;
+            tip.querySelector(".summary").textContent = n.summary || "";
+
+            tip.querySelector(".cluster-tag").textContent =
+              n.label || (n.is_dynamic ? "User Added" : `Cluster ${n.cluster}`);
+
+            tip.classList.add("visible");
+          }
+
+          const offset = 15;
+          const tipWidth = tip.offsetWidth;
+          const tipHeight = tip.offsetHeight;
+          const winWidth = window.innerWidth;
+          const winHeight = window.innerHeight;
+
+          let left = e.clientX + offset;
+          let top = e.clientY + offset;
+
+          if (left + tipWidth > winWidth) {
+            left = e.clientX - tipWidth - offset;
+          }
+
+          if (top + tipHeight > winHeight) {
+            top = e.clientY - tipHeight - offset;
+          }
+
+          const sidebar = document.getElementById("context-engine");
+          if (!sidebar.classList.contains("minimized")) {
+            const sidebarRect = sidebar.getBoundingClientRect();
+            if (e.clientX > sidebarRect.left - 50) {
+              left = e.clientX - tipWidth - offset;
+            }
+          }
+
+          tip.style.left = `${left}px`;
+          tip.style.top = `${top}px`;
+
+          document.body.style.cursor = "pointer";
+        } else {
+          hoveredIndex = -1;
+          tip.classList.remove("visible");
+          document.body.style.cursor = weightLinesMode ? "crosshair" : "crosshair";
+        }
+      }
+
+      function onClick() {
+        if (weightLinesMode) {
+          // In weight lines mode: clicking a node shows its local web
+          if (hoveredIndex >= 0) {
+            showWeightLinesForNode(hoveredIndex);
+            focusOn(galaxyData[hoveredIndex]);
+          } else {
+            // Clicked empty space → clear weight lines
+            clearWeightLines();
+            weightFocusedNode = -1;
+          }
+        } else {
+          // Normal mode: just focus
+          if (hoveredIndex >= 0) focusOn(galaxyData[hoveredIndex]);
+        }
+      }
+
+      function focusOn(node) {
+        const target = new THREE.Vector3(node.x, node.y, node.z);
+
+        highlightSprite.position.copy(target);
+        highlightSprite.visible = true;
+
+        const offset = new THREE.Vector3(30, 15, 50);
+        const endPos = target.clone().add(offset);
+
+        const startPos = camera.position.clone();
+        const startTarget = controls.target.clone();
+        let t = 0;
+
+        (function anim() {
+          t += 0.025;
+          if (t >= 1) {
+            camera.position.copy(endPos);
+            controls.target.copy(target);
+            controls.update();
+            return;
+          }
+          const ease =
+            t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+          camera.position.lerpVectors(startPos, endPos, ease);
+          controls.target.lerpVectors(startTarget, target, ease);
+          controls.update();
+          requestAnimationFrame(anim);
+        })();
+      }
+
+      // CONTEXT ENGINE UI
+      function initContextEngine() {
+        const input = document.getElementById("concept-input");
+        const preview = document.getElementById("live-preview");
+        const panel = document.getElementById("context-engine");
+        const restoreBtn = document.getElementById("restore-panel");
+        const embedBtn = document.getElementById("embed-btn");
+        const embedIcon = embedBtn.querySelector("svg");
+
+        const searchSVG = `<circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>`;
+        const plusSVG = `<line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line>`;
+
+        input.addEventListener("input", (e) => {
+          clearTimeout(debounceTimer);
+          const text = e.target.value.trim();
+
+          if (text.length < 2) {
+            preview.classList.remove("active");
+            document.getElementById("results").innerHTML = "";
+            embedIcon.innerHTML = searchSVG;
+            return;
+          }
+
+          const exists = galaxyData.some(
+            (n) => n.title.toLowerCase() === text.toLowerCase(),
+          );
+          embedIcon.innerHTML = exists ? searchSVG : plusSVG;
+          embedBtn.title = exists
+            ? "Search concept"
+            : "Create new concept node";
+
+          debounceTimer = setTimeout(() => livePreview(text), 300);
+        });
+
+        document.getElementById("minimize-btn").addEventListener("click", () => {
+          panel.classList.add("minimized");
+          restoreBtn.classList.add("visible");
+        });
+        restoreBtn.addEventListener("click", () => {
+          panel.classList.remove("minimized");
+          restoreBtn.classList.remove("visible");
+        });
+
+        document
+          .getElementById("embed-btn")
+          .addEventListener("click", embedConcept);
+        input.addEventListener("keypress", (e) => {
+          if (e.key === "Enter") embedConcept();
+        });
+        document
+          .getElementById("find-path-btn")
+          .addEventListener("click", findPath);
+
+        // ═══ WEIGHT LINES BUTTON ═══
+        document
+          .getElementById("weight-lines-panel")
+          .addEventListener("click", toggleWeightLinesMode);
+      }
+
+      function livePreview(text) {
+        const textL = text.toLowerCase();
+        let best = null,
+          bestScore = 0;
+
+        galaxyData.forEach((n) => {
+          const titleL = n.title.toLowerCase();
+          let score = 0;
+          if (titleL.includes(textL)) score += 0.6;
+          textL.split(/\s+/).forEach((w) => {
+            if (titleL.includes(w)) score += 0.2;
+          });
+          if (score > bestScore) {
+            bestScore = score;
+            best = n;
+          }
+        });
+
+        if (best) {
+          const preview = document.getElementById("live-preview");
+          preview.querySelector(".nearest-title").textContent =
+            `Nearest: ${best.title}`;
+          preview.querySelector(".similarity").textContent =
+            `Similarity: ${(Math.min(bestScore, 0.95) * 100).toFixed(0)}%`;
+          preview.querySelector(".similarity-fill").style.width =
+            `${Math.min(bestScore, 0.95) * 100}%`;
+          preview.classList.add("active");
+        }
+      }
+
+      function embedConcept() {
+        const text = document.getElementById("concept-input").value.trim();
+        if (!text) return;
+
+        const existingNode = galaxyData.find(
+          (n) => n.title.toLowerCase() === text.toLowerCase(),
+        );
+        if (existingNode) {
+          focusOn(existingNode);
+          return;
+        }
+
+        const textL = text.toLowerCase();
+        let matches = [];
+        galaxyData.forEach((n, i) => {
+          const titleL = n.title.toLowerCase();
+          let score = titleL.includes(textL) ? 0.6 : 0;
+          textL.split(/\s+/).forEach((w) => {
+            if (titleL.includes(w)) score += 0.2;
+          });
+          score += Math.random() * 0.1;
+          if (score > 0.1)
+            matches.push({ ...n, id: i, similarity: Math.min(score, 0.95) });
+        });
+
+        matches.sort((a, b) => b.similarity - a.similarity);
+
+        let pos = { x: 0, y: 0, z: 0 };
+        if (matches.length > 0) {
+          const top3 = matches.slice(0, 3);
+          pos.x = top3.reduce((s, m) => s + m.x, 0) / top3.length;
+          pos.y = top3.reduce((s, m) => s + m.y, 0) / top3.length;
+          pos.z = top3.reduce((s, m) => s + m.z, 0) / top3.length;
+        }
+        pos.x += (Math.random() - 0.5) * 20;
+        pos.y += (Math.random() - 0.5) * 20;
+        pos.z += (Math.random() - 0.5) * 20;
+
+        const newNode = {
+          id: galaxyData.length,
+          title: text,
+          summary: `User added concept`,
+          x: pos.x,
+          y: pos.y,
+          z: pos.z,
+          cluster: -2,
+          is_dynamic: true,
+          label: "USER ADDED",
+        };
+
+        addNode(newNode);
+        drawConnections(newNode, matches.slice(0, 5));
+
+        const results = document.getElementById("results");
+        results.innerHTML = "";
+
+        const selfEl = document.createElement("div");
+        selfEl.className = "result-item";
+        selfEl.style.borderColor = "#00FF88";
+        selfEl.innerHTML = `
+                <div class="title">${newNode.title}</div>
+                <div class="meta">
+                    <span>USER ADDED</span>
+                    <div style="display:flex; align-items:center;">
+                        <span class="similarity-score">100%</span>
+                        <span class="delete-btn" title="Remove Node">✕</span>
+                    </div>
+                </div>
+            `;
+        selfEl.querySelector(".delete-btn").onclick = (e) => {
+          e.stopPropagation();
+          alert("Delete logic would go here");
+        };
+        selfEl.onclick = () => focusOn(newNode);
+        results.appendChild(selfEl);
+
+        matches.slice(0, 5).forEach((m) => {
+          const el = document.createElement("div");
+          el.className = "result-item";
+          const tag = m.label || `Cluster ${m.cluster}`;
+          el.innerHTML = `
+                <div class="title">${m.title}</div>
+                <div class="meta"><span>${tag}</span><span class="similarity-score">${(m.similarity * 100).toFixed(0)}%</span></div>
+            `;
+          el.onclick = () => focusOn(m);
+          results.appendChild(el);
+        });
+      }
+
+      function addNode(node) {
+        galaxyData.push(node);
+
+        const pos = pointsGeometry.attributes.position.array;
+        const col = pointsGeometry.attributes.color.array;
+        const siz = pointsGeometry.attributes.size.array;
+
+        const newPos = new Float32Array(pos.length + 3);
+        const newCol = new Float32Array(col.length + 3);
+        const newSiz = new Float32Array(siz.length + 1);
+
+        newPos.set(pos);
+        newCol.set(col);
+        newSiz.set(siz);
+
+        const i = galaxyData.length - 1;
+        newPos[i * 3] = node.x;
+        newPos[i * 3 + 1] = node.y;
+        newPos[i * 3 + 2] = node.z;
+        newCol[i * 3] = DYNAMIC_COLOR.r;
+        newCol[i * 3 + 1] = DYNAMIC_COLOR.g;
+        newCol[i * 3 + 2] = DYNAMIC_COLOR.b;
+        newSiz[i] = 18;
+
+        pointsGeometry.setAttribute(
+          "position",
+          new THREE.BufferAttribute(newPos, 3),
+        );
+        pointsGeometry.setAttribute(
+          "color",
+          new THREE.BufferAttribute(newCol, 3),
+        );
+        pointsGeometry.setAttribute(
+          "size",
+          new THREE.BufferAttribute(newSiz, 1),
+        );
+
+        document.getElementById("node-count").textContent = galaxyData.length;
+        setTimeout(() => focusOn(node), 100);
+      }
+
+      function drawConnections(node, neighbors) {
+        pathLines.forEach((l) => scene.remove(l));
+        pathLines = [];
+
+        neighbors.forEach((n) => {
+          const geo = new THREE.BufferGeometry();
+          geo.setAttribute(
+            "position",
+            new THREE.Float32BufferAttribute(
+              [node.x, node.y, node.z, n.x, n.y, n.z],
+              3,
+            ),
+          );
+          const mat = new THREE.LineBasicMaterial({
+            color: DYNAMIC_COLOR,
+            transparent: true,
+            opacity: n.similarity * 0.8,
+            blending: THREE.AdditiveBlending,
+          });
+          const line = new THREE.Line(geo, mat);
+          scene.add(line);
+          pathLines.push(line);
+        });
+      }
+
+      function findPath() {
+        const from = document.getElementById("path-from").value.trim();
+        const to = document.getElementById("path-to").value.trim();
+        if (!from || !to) return alert("Enter both concepts");
+
+        const fromL = from.toLowerCase(),
+          toL = to.toLowerCase();
+        let fromNode = galaxyData.find((n) =>
+          n.title.toLowerCase().includes(fromL),
+        );
+        let toNode = galaxyData.find((n) =>
+          n.title.toLowerCase().includes(toL),
+        );
+
+        if (!fromNode) {
+          const cx =
+            galaxyData.reduce((s, n) => s + n.x, 0) / galaxyData.length;
+          const cy =
+            galaxyData.reduce((s, n) => s + n.y, 0) / galaxyData.length;
+          const cz =
+            galaxyData.reduce((s, n) => s + n.z, 0) / galaxyData.length;
+          fromNode = { title: from, x: cx - 100, y: cy, z: cz, cluster: -1 };
+        }
+        if (!toNode) toNode = galaxyData[0];
+
+        const path = [fromNode];
+        const mids = galaxyData
+          .filter((n) => n !== fromNode && n !== toNode)
+          .sort((a, b) => {
+            const dA = Math.hypot(
+              a.x - toNode.x,
+              a.y - toNode.y,
+              a.z - toNode.z,
+            );
+            const dB = Math.hypot(
+              b.x - toNode.x,
+              b.y - toNode.y,
+              b.z - toNode.z,
+            );
+            return dA - dB;
+          })
+          .slice(0, 2);
+        path.push(...mids, toNode);
+
+        displayPath(path);
+      }
+
+      function displayPath(path) {
+        const chain = document.getElementById("path-chain");
+        chain.innerHTML = "";
+        document.getElementById("path-display").classList.add("active");
+
+        pathLines.forEach((l) => scene.remove(l));
+        pathLines = [];
+
+        path.forEach((node, i) => {
+          const el = document.createElement("div");
+          el.className = "path-node";
+          el.innerHTML = `<div class="path-dot"></div><div class="path-node-title">${node.title}</div>`;
+          el.onclick = () => focusOn(node);
+          chain.appendChild(el);
+
+          if (i < path.length - 1) {
+            const sim = 0.5 + Math.random() * 0.4;
+
+            const conn = document.createElement("div");
+            conn.className = "path-connector";
+            chain.appendChild(conn);
+
+            const simEl = document.createElement("div");
+            simEl.className = "path-similarity";
+            simEl.textContent = `${(sim * 100).toFixed(0)}% →`;
+            chain.appendChild(simEl);
+
+            const next = path[i + 1];
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute(
+              "position",
+              new THREE.Float32BufferAttribute(
+                [node.x, node.y, node.z, next.x, next.y, next.z],
+                3,
+              ),
+            );
+            const mat = new THREE.LineBasicMaterial({
+              color: PATH_COLOR,
+              transparent: true,
+              opacity: 0.7,
+              blending: THREE.AdditiveBlending,
+            });
+            const line = new THREE.Line(geo, mat);
+            scene.add(line);
+            pathLines.push(line);
+          }
+        });
+
+        focusOn(path[0]);
+      }
+
+      // ANIMATION
+      function animate(time) {
+        requestAnimationFrame(animate);
+        controls.update();
+
+        // Update weight lines pulse
+        updateWeightLinesPulse(time * 0.001);
+
+        renderer.render(scene, camera);
+      }
+
+      // INIT
+      async function init() {
+        await loadData();
+        initScene();
+        initContextEngine();
+        animate(0);
+        document.getElementById("loading").classList.add("hidden");
+      }
+
+      init();
+    </script>
+  </body>
+</html>

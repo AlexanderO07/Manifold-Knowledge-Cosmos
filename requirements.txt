@@ -1,0 +1,9 @@
+wikipedia
+sentence-transformers
+umap-learn
+scikit-learn
+flask
+flask-cors
+flask-socketio
+numpy
+hdbscan
